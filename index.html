@@ -212,6 +212,20 @@ footer{border-top:1.5px solid var(--line)}
      <div class="acts"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">ייבוא מקובץ הקיצור<input type="file" id="txFile" accept=".txt,.csv,text/plain" hidden></label></div>
      <p class="mut" style="font-size:14px;margin-top:8px">רק תשלומים ב-Apple Pay נרשמים ככה, לא כרטיס פיזי או קנייה באתר. לפי דיווחים בפורום המפתחים של Apple, האוטומציה לפעמים לא רצה, והיא רצה גם כשעסקה נדחתה.</p>
     </details>
+    <details class="howto" id="gwallet">
+     <summary>חיבור אוטומטי ל-Google Wallet (אנדרואיד)</summary>
+     <p style="font-size:15px;margin-top:8px">באנדרואיד, האפליקציה החינמית MacroDroid יכולה לקרוא את ההתראה ש-Google Wallet שולח אחרי תשלום, ולפתוח כאן את האתר עם הסכום ושם בית העסק.</p>
+     <ol>
+      <li>מתקינים את MacroDroid מ-Google Play, ונותנים לה גישה להתראות כשהיא מבקשת.</li>
+      <li>ב-Google Wallet מוודאים שהתראות על עסקאות דלוקות (בהגדרות של Wallet).</li>
+      <li>מאקרו חדש. טריגר: <b>התראה</b> (Notification), ואז <b>התראה התקבלה</b> (Notification Received). בוחרים את האפליקציה <b>Wallet</b>, ותוכן: <b>כל תוכן</b> (Any content).</li>
+      <li>פעולה: <b>פתיחת אתר</b> (Open Website), ומדביקים בה את הכתובת שלמטה כמו שהיא.</li>
+      <li>שומרים את המאקרו, ומוודאים שהדפדפן שנפתח הוא אותו דפדפן שבו האפליקציה שמורה.</li>
+     </ol>
+     <p style="font-size:15px">הכתובת: <code id="gwBase" style="direction:ltr;unicode-bidi:embed"></code> <button class="btn sm" type="button" data-act="gwcopy">העתקה</button></p>
+     <p class="mut" style="font-size:14px;margin-top:6px"><code>[not_title]</code> ו-<code>[notification]</code> הם שדות של MacroDroid, שמתמלאים בכותרת ובטקסט של ההתראה. אם לא נמצא סכום בהתראה, האתר ייפתח בלי להוסיף הוצאה ויאמר לכם.</p>
+     <p class="mut" style="font-size:14px;margin-top:6px">רק תשלומים ב-Google Wallet נרשמים ככה. אם הטלפון נעול בזמן התשלום, האתר ייפתח כשתפתחו אותו.</p>
+    </details>
    </section>
   </div>
 
@@ -476,7 +490,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-act=
 
 // actual spending
 function addTx(o,quiet){if(!o.amt||o.amt<=0)return false;const now=Date.now();
- if(S.tx.some(x=>x.amt===o.amt&&normName(x.name)===normName(o.name)&&x.date===o.date&&Math.abs((x.t||0)-now)<120000&&o.src==='applepay'))return false;
+ if(S.tx.some(x=>x.amt===o.amt&&normName(x.name)===normName(o.name)&&x.date===o.date&&Math.abs((x.t||0)-now)<120000&&(o.src==='applepay'||o.src==='gwallet')))return false;
  const it={id:uid(),date:o.date||today(),name:String(o.name||'').slice(0,80),amt:Math.round(o.amt*100)/100,card:String(o.card||'').slice(0,40),cat:o.cat||guessCat(o.name),src:o.src||'manual',t:now};
  S.tx.push(it);if(S.sample)S.sample=false;if(!quiet){save();renderTxList();update()}return it}
 function txMonths(){const set=new Set(S.tx.map(x=>monthOf(x.date)));set.add(monthOf(today()));return [...set].filter(Boolean).sort().reverse()}
@@ -485,7 +499,7 @@ const heMonth=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1
 function renderTxList(){const sel=$('#txMonth');const ms=txMonths();if(!ms.includes(curMonth))curMonth=ms[0];
  sel.innerHTML=ms.map(m=>`<option value="${m}"${m===curMonth?' selected':''}>${esc(heMonth(m))}</option>`).join('');
  const list=S.tx.filter(x=>monthOf(x.date)===curMonth).sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0));
- $('#txList').innerHTML=list.length?list.map(x=>`<div class="row r-x"><div class="n">${esc(x.name||'בלי שם')}<small>${esc(x.date.split('-').reverse().join('.'))}${x.src==='applepay'?' · Apple Pay':x.src==='file'?' · מהקובץ':''}${x.card?' · '+esc(x.card):''}</small></div><label class="f c"><span>קטגוריה</span><select data-txid="${esc(x.id)}" id="tx-cat-${esc(x.id)}">${CATS.map(c=>opt(c[0],catOf(x.cat)[0],c[1])).join('')}</select></label><span class="v">${fmt2(x.amt)}</span><button class="del d" type="button" data-txdel="${esc(x.id)}" aria-label="הסרת ${esc(x.name||'הוצאה')}">×</button></div>`).join(''):`<p class="empty">אין עדיין הוצאות ב${esc(heMonth(curMonth))}. הוסיפו ידנית או חברו את Apple Pay.</p>`;
+ $('#txList').innerHTML=list.length?list.map(x=>`<div class="row r-x"><div class="n">${esc(x.name||'בלי שם')}<small>${esc(x.date.split('-').reverse().join('.'))}${x.src==='applepay'?' · Apple Pay':x.src==='gwallet'?' · Google Wallet':x.src==='file'?' · מהקובץ':''}${x.card?' · '+esc(x.card):''}</small></div><label class="f c"><span>קטגוריה</span><select data-txid="${esc(x.id)}" id="tx-cat-${esc(x.id)}">${CATS.map(c=>opt(c[0],catOf(x.cat)[0],c[1])).join('')}</select></label><span class="v">${fmt2(x.amt)}</span><button class="del d" type="button" data-txdel="${esc(x.id)}" aria-label="הסרת ${esc(x.name||'הוצאה')}">×</button></div>`).join(''):`<p class="empty">אין עדיין הוצאות ב${esc(heMonth(curMonth))}. הוסיפו ידנית או חברו את Apple Pay או Google Wallet.</p>`;
  if(!$('#txDate').value)$('#txDate').value=today()}
 function renderTxSummary(R){const el=$('#txSummary');if(!el)return;
  const list=S.tx.filter(x=>monthOf(x.date)===curMonth);const total=list.reduce((t,x)=>t+x.amt,0);
@@ -505,18 +519,31 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.txdel){const i=S.tx.findIndex(x=>x.id===b.dataset.txdel);if(i<0)return;const [it]=S.tx.splice(i,1);undo={l:'tx',it,i};save();renderTxList();update();toast(`הוסרה: ${it.name||'הוצאה'}`);return}
  if(b.dataset.act==='txadd'){const amt=parseAmt($('#txAmt').value);if(!amt){$('#txAmt').focus();return}const name=$('#txName').value.trim();const date=$('#txDate').value||today();
   addTx({amt,name,date,src:'manual'});curMonth=monthOf(date);$('#txAmt').value='';$('#txName').value='';renderTxList();update();$('#txName').focus();return}
- if(b.dataset.act==='txcopy'){const u=$('#txBase').textContent;(navigator.clipboard?.writeText(u)||Promise.reject()).then(()=>{b.textContent='הועתק'}).catch(()=>{const r=document.createRange();r.selectNodeContents($('#txBase'));const s=getSelection();s.removeAllRanges();s.addRange(r)});return}});
+ if(b.dataset.act==='txcopy'||b.dataset.act==='gwcopy'){const u=$(b.dataset.act==='gwcopy'?'#gwBase':'#txBase').textContent;(navigator.clipboard?.writeText(u)||Promise.reject()).then(()=>{b.textContent='הועתק'}).catch(()=>{const r=document.createRange();r.selectNodeContents($(b.dataset.act==='gwcopy'?'#gwBase':'#txBase'));const s=getSelection();s.removeAllRanges();s.addRange(r)});return}});
 $('#txFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(txt=>{const seen=new Set(S.txSeen),cnt={};let added=0,skipped=0;
  for(const line of txt.split(/\r?\n/)){const raw=line.trim();if(!raw)continue;const p=raw.split(/[;|\t]/).map(v=>v.trim());let date=today();if(/^\d{4}-\d{2}-\d{2}/.test(p[0]))date=p.shift().slice(0,10);
   const amt=parseAmt(p[0]);if(!amt){skipped++;continue}const key=[date,amt,normName(p[1]),p[2]||''].join('|');cnt[key]=(cnt[key]||0)+1;const id=key+'#'+cnt[key];if(seen.has(id)){skipped++;continue}
   if(addTx({amt,name:p[1]||'',card:p[2]||'',date,src:'file'},true)){seen.add(id);added++}}
  S.txSeen=[...seen].slice(-5000);save();renderTxList();update();toast(added?`יובאו ${added} הוצאות`:'אין הוצאות חדשות בקובץ')});e.target.value=''});
-function intake(){const h=location.hash||'';if(!h.startsWith('#tx='))return;let raw=h.slice(4);try{raw=decodeURIComponent(raw)}catch(err){}
+// Android: notification text from Google Wallet, sent as #gw=title|text
+const CUR='₪|ILS|NIS|ש"ח|ש״ח|שח|\\$|€|£';
+function parseNotif(title,text){let s=(String(title||'')+' \n '+String(text||'')).replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\u00a0/g,' ');
+ let card='';const cm=s.match(/(?:[•*·]{2,}|ending in|מסתיים ב-?|המסתיים ב-?)\s*(\d{4})/i);if(cm)card='•'+cm[1];
+ const t=s.replace(/(?:[•*·]{2,}|ending in|מסתיים ב-?|המסתיים ב-?)\s*\d{2,4}/gi,' ');
+ const N='(\\d{1,3}(?:[,.]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+ let m=t.match(new RegExp('(?:'+CUR+')\\s*'+N))||t.match(new RegExp(N+'\\s*(?:'+CUR+')'))||t.match(/\d+[.,]\d{2}(?!\d)/)||t.match(/\d+/);
+ const amt=m?parseAmt(m[1]||m[0]):0;let name=String(title||'').trim();if(!name||/google\s*(wallet|pay)/i.test(name))name=String(text||'').split(/[\n·]/)[0].replace(m?m[0]:'','').trim();
+ return {amt,name:name.slice(0,80),card}}
+function intake(){const h=location.hash||'';const gw=h.startsWith('#gw=');if(!h.startsWith('#tx=')&&!gw)return;let raw=h.slice(4);try{raw=decodeURIComponent(raw.replace(/\+/g,'%20'))}catch(err){}
  history.replaceState(null,'',location.pathname+location.search);
- const p=raw.split('|');const it=addTx({amt:parseAmt(p[0]),name:(p[1]||'').trim(),card:(p[2]||'').trim(),date:today(),src:'applepay'},true);
+ let it;if(gw){const i=raw.indexOf('|');const o=parseNotif(i<0?'':raw.slice(0,i),i<0?raw:raw.slice(i+1));
+  if(/declin|נדח|לא אושר|failed/i.test(raw)){setTimeout(()=>toast('התשלום נדחה, לא נוספה הוצאה.'),300);return}
+  if(!o.amt){curMonth=monthOf(today());setTimeout(()=>{toast('לא מצאתי סכום בהתראה. אפשר להוסיף ידנית.');$('#txName').value=o.name;const a=$('#actual');a&&a.scrollIntoView()},300);return}
+  it=addTx({amt:o.amt,name:o.name,card:o.card,date:today(),src:'gwallet'},true)}
+ else{const p=raw.split('|');it=addTx({amt:parseAmt(p[0]),name:(p[1]||'').trim(),card:(p[2]||'').trim(),date:today(),src:'applepay'},true)}
  if(it){save();curMonth=monthOf(it.date);setTimeout(()=>{toast(`נוספה הוצאה: ${it.name||'בלי שם'} ${fmt2(it.amt)}`);const a=$('#actual');a&&a.scrollIntoView()},300)}}
-$('#txBase').textContent=location.origin+location.pathname+'#tx=';
-addEventListener('hashchange',()=>{if((location.hash||'').startsWith('#tx=')){intake();renderTxList();update()}});
+$('#txBase').textContent=location.origin+location.pathname+'#tx=';{const g=$('#gwBase');if(g)g.textContent=location.origin+location.pathname+'#gw=[not_title]|[notification]'}
+addEventListener('hashchange',()=>{if(/^#(tx|gw)=/.test(location.hash||'')){intake();renderTxList();update()}});
 intake();
 privNote();renderAll();
 }

@@ -114,6 +114,9 @@ button{font:inherit;cursor:pointer}
 .howto summary{cursor:pointer;font-weight:600;min-height:32px}
 .howto ol{padding-inline-start:20px;margin:10px 0}.howto li{margin-bottom:8px;font-size:15px}
 .howto code{font-size:13px;background:var(--card);padding:2px 5px;border-radius:6px;direction:ltr;unicode-bidi:embed;overflow-wrap:anywhere}
+.r-x input{width:7em}
+.code{font:600 17px/1.6 var(--h);direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+.howto pre{font-size:13px;background:var(--card);padding:10px;border-radius:10px;direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 .priv{display:flex;gap:10px;align-items:flex-start;font-size:15px}
 .priv svg{flex:none;margin-top:2px}
 footer{border-top:1.5px solid var(--line)}
@@ -179,7 +182,7 @@ footer{border-top:1.5px solid var(--line)}
 
    <section id="actual">
     <h2>הוצאות בפועל</h2>
-    <p class="mut">כאן נרשמות ההוצאות של החודש, ידנית או אוטומטית מ-Apple Pay, ומושוות לתקציב שתכננתם למעלה.</p>
+    <p class="mut">כאן נרשמות ההוצאות של החודש, ידנית או אוטומטית מהטלפון, ומושוות לתקציב שתכננתם למעלה.</p>
     <label class="f" style="display:block;max-width:14em;margin-bottom:12px"><span>חודש</span><select id="txMonth"></select></label>
     <div id="txSummary"></div>
     <h3 style="margin-top:18px">הוספה ידנית</h3>
@@ -190,8 +193,12 @@ footer{border-top:1.5px solid var(--line)}
      <button class="btn pri g" type="button" data-act="txadd">הוספה</button>
     </div>
     <div id="txList"></div>
+    <details class="howto" id="paynet" hidden>
+     <summary>קליטת תשלומים ברקע, באייפון ובאנדרואיד</summary>
+     <div id="paynetBody"></div>
+    </details>
     <details class="howto" id="applepay">
-     <summary>חיבור אוטומטי ל-Apple Pay</summary>
+     <summary>חיבור אוטומטי ל-Apple Pay, בלי סנכרון</summary>
      <p style="font-size:15px;margin-top:8px">באייפון, אפליקציית קיצורים (Shortcuts) יכולה להריץ פעולה בכל פעם שמשלמים ב-Apple Pay, ולשלוח לכאן את הסכום ושם בית העסק. הקטגוריה נבחרת לבד לפי שם בית העסק, ואם תשנו אותה, האפליקציה תזכור את הבחירה לפעם הבאה.</p>
      <p style="font-size:15px;margin-top:10px"><b>דרך א׳: פתיחת האפליקציה אחרי כל תשלום</b></p>
      <ol>
@@ -220,9 +227,14 @@ footer{border-top:1.5px solid var(--line)}
 </main>
 
 <footer class="band">
+ <div class="in" id="sync" hidden style="margin-bottom:36px">
+  <h2>סנכרון בין טלפונים</h2>
+  <div id="syncBody"></div>
+  <p class="mut" id="syncMsg" style="font-size:14px;margin-top:8px" aria-live="polite"></p>
+ </div>
  <div class="in" id="backup">
   <h2>גיבוי והעברה למכשיר אחר</h2>
-  <p class="mut" style="margin-bottom:14px">הנתונים שמורים רק בדפדפן הזה. כדי לשמור עותק או להעביר למכשיר אחר, שמרו קובץ גיבוי (או העתיקו את הטקסט) וטענו אותו במכשיר השני.</p>
+  <p class="mut" style="margin-bottom:14px">כדי לשמור עותק או להעביר למכשיר אחר, שמרו קובץ גיבוי (או העתיקו את הטקסט) וטענו אותו במכשיר השני.</p>
   <div class="acts">
    <button class="btn pri" type="button" data-act="copy">העתקת גיבוי</button>
    <button class="btn" type="button" data-act="file">שמירה לקובץ</button>
@@ -354,10 +366,16 @@ const SAMPLE=()=>({v:1,sample:true,
 const EMPTY=()=>({v:1,members:[{id:uid(),name:'אני',net:''}],extra:[],exp:[],sav:[],debt:[],tx:[],mmap:{},txSeen:[]});
 const fix=d=>{const o=d&&typeof d==='object'?d:EMPTY();for(const k of['members','extra','exp','sav','debt','tx'])o[k]=Array.isArray(o[k])?o[k].filter(x=>x&&typeof x==='object').map(x=>({...x,id:String(x.id||uid())})):[];o.mmap=o.mmap&&typeof o.mmap==='object'&&!Array.isArray(o.mmap)?o.mmap:{};o.txSeen=Array.isArray(o.txSeen)?o.txSeen.slice(-5000):[];o.v=1;return o};
 
+// Sync server. The key is a public one and can only call the functions in server/schema.sql. Empty = the app runs without sync.
+const SERVER={url:'',key:''};
+const SKEY=KEY+'-sync';
+let SY=null; // {code,ver,base}: this home's secret code, and the last state both sides agreed on
+try{const d=JSON.parse(localStorage.getItem(SKEY)||'null');if(SERVER.url&&d&&d.code)SY=d}catch(e){}
 let S,canStore=true;
 try{const raw=localStorage.getItem(KEY);S=raw?fix(JSON.parse(raw)):SAMPLE()}catch(e){canStore=false;S=SAMPLE()}
-function save(){if(!canStore)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canStore=false;privNote()}}
-function privNote(){if(!canStore)$('#privText').textContent='הדפדפן הזה לא מאפשר שמירה, אז הנתונים יימחקו כשהדף ייסגר. שום דבר לא נשלח לשרת. אפשר לשמור עותק בעזרת הגיבוי למטה.'}
+function save(){store();if(SY)syncSoon()}
+function store(){if(!canStore)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canStore=false;privNote()}}
+function privNote(){$('#privText').textContent=SY?'הנתונים נשמרים במכשיר הזה, ועותק מוצפן נשמר בשרת הסנכרון.':'הנתונים נשמרים רק בדפדפן במכשיר הזה. שום דבר לא נשלח לשרת.';if(!canStore)$('#privText').textContent='הדפדפן הזה לא מאפשר שמירה, אז הנתונים יימחקו כשהדף ייסגר. שום דבר לא נשלח לשרת. אפשר לשמור עותק בעזרת הגיבוי למטה.'}
 
 const opt=(v,cur,label)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(label)}</option>`;
 const inp=(l,it,f,label,cls,extra='')=>`<label class="f ${cls}"><span>${label}</span><input id="${l}-${f}-${esc(it.id)}" data-list="${l}" data-id="${esc(it.id)}" data-f="${f}" value="${esc(it[f])}" ${extra}></label>`;
@@ -463,6 +481,7 @@ document.addEventListener('click',e=>{
  if(b.dataset.chip){const c=CHIPS[+b.dataset.chip];const it={id:uid(),name:c[0],amt:'',freq:c[3]||'m',cat:c[1],fixed:!!c[2]};S.exp.push(it);renderList('exp');touch();const f=document.getElementById(`exp-amt-${it.id}`);f&&f.focus();return}
  const a=b.dataset.act;
  if(a==='undo'&&undo){S[undo.l].splice(undo.i,0,undo.it);undo.l==='tx'?renderTxList():renderList(undo.l);undo=null;$('#toast').hidden=true;touch()}
+ if(SY&&(a==='reset'||a==='sample')){const m='המכשיר מחובר לסנכרון, ולכן זה היה מוחק את הנתונים בכל הטלפונים. קודם מנתקים את המכשיר.';$('#backupMsg').textContent=m;$('#syncMsg').textContent=m;$('#sync').scrollIntoView();return}
  if(a==='reset'){if(resetArm!==b){if(resetArm)resetArm.textContent='להתחיל מאפס';resetArm=b;b.textContent='בטוח? לחצו שוב';setTimeout(()=>{if(resetArm===b){b.textContent='להתחיל מאפס';resetArm=null}},4000);return}
   resetArm=null;b.textContent='להתחיל מאפס';S=EMPTY();save();renderAll();undo=null;$('#backupMsg').textContent='התחלתם מאפס.';location.hash='income'}
  if(a==='sample'){S=SAMPLE();save();renderAll();$('#backupMsg').textContent='נטענו נתוני דוגמה.'}
@@ -478,6 +497,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-act=
 function addTx(o,quiet){if(!o.amt||o.amt<=0)return false;const now=Date.now();
  if(S.tx.some(x=>x.amt===o.amt&&normName(x.name)===normName(o.name)&&x.date===o.date&&Math.abs((x.t||0)-now)<120000&&o.src==='applepay'))return false;
  const it={id:uid(),date:o.date||today(),name:String(o.name||'').slice(0,80),amt:Math.round(o.amt*100)/100,card:String(o.card||'').slice(0,40),cat:o.cat||guessCat(o.name),src:o.src||'manual',t:now};
+ if(S.sample&&it.src!=='manual'){S=EMPTY();for(const l in LISTS)renderList(l)}
  S.tx.push(it);if(S.sample)S.sample=false;if(!quiet){save();renderTxList();update()}return it}
 function txMonths(){const set=new Set(S.tx.map(x=>monthOf(x.date)));set.add(monthOf(today()));return [...set].filter(Boolean).sort().reverse()}
 let curMonth=monthOf(today());
@@ -485,7 +505,7 @@ const heMonth=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1
 function renderTxList(){const sel=$('#txMonth');const ms=txMonths();if(!ms.includes(curMonth))curMonth=ms[0];
  sel.innerHTML=ms.map(m=>`<option value="${m}"${m===curMonth?' selected':''}>${esc(heMonth(m))}</option>`).join('');
  const list=S.tx.filter(x=>monthOf(x.date)===curMonth).sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0));
- $('#txList').innerHTML=list.length?list.map(x=>`<div class="row r-x"><div class="n">${esc(x.name||'בלי שם')}<small>${esc(x.date.split('-').reverse().join('.'))}${x.src==='applepay'?' · Apple Pay':x.src==='file'?' · מהקובץ':''}${x.card?' · '+esc(x.card):''}</small></div><label class="f c"><span>קטגוריה</span><select data-txid="${esc(x.id)}" id="tx-cat-${esc(x.id)}">${CATS.map(c=>opt(c[0],catOf(x.cat)[0],c[1])).join('')}</select></label><span class="v">${fmt2(x.amt)}</span><button class="del d" type="button" data-txdel="${esc(x.id)}" aria-label="הסרת ${esc(x.name||'הוצאה')}">×</button></div>`).join(''):`<p class="empty">אין עדיין הוצאות ב${esc(heMonth(curMonth))}. הוסיפו ידנית או חברו את Apple Pay.</p>`;
+ $('#txList').innerHTML=list.length?list.map(x=>`<div class="row r-x"><div class="n">${esc(x.name||'בלי שם')}<small>${esc(x.date.split('-').reverse().join('.'))}${x.need?' · חסר סכום'+(x.note?': '+esc(x.note):''):''}${x.src==='applepay'?' · Apple Pay':x.src==='phone'?' · מהטלפון':x.src==='file'?' · מהקובץ':''}${x.card?' · '+esc(x.card):''}</small></div><label class="f c"><span>קטגוריה</span><select data-txid="${esc(x.id)}" id="tx-cat-${esc(x.id)}">${CATS.map(c=>opt(c[0],catOf(x.cat)[0],c[1])).join('')}</select></label><span class="v">${x.need?`<input type="number" inputmode="decimal" min="0" step="any" data-txamt="${esc(x.id)}" id="tx-amt-${esc(x.id)}" placeholder="סכום" aria-label="סכום עבור ${esc(x.name||'הוצאה')}">`:fmt2(x.amt)}</span><button class="del d" type="button" data-txdel="${esc(x.id)}" aria-label="הסרת ${esc(x.name||'הוצאה')}">×</button></div>`).join(''):`<p class="empty">אין עדיין הוצאות ב${esc(heMonth(curMonth))}. הוסיפו ידנית או חברו את הטלפון.</p>`;
  if(!$('#txDate').value)$('#txDate').value=today()}
 function renderTxSummary(R){const el=$('#txSummary');if(!el)return;
  const list=S.tx.filter(x=>monthOf(x.date)===curMonth);const total=list.reduce((t,x)=>t+x.amt,0);
@@ -500,6 +520,7 @@ function renderTxSummary(R){const el=$('#txSummary');if(!el)return;
   (keys.length?`<div class="cats" style="margin-top:14px">${keys.map(k=>{const a=byCat[k]||0,p=plan[k]||0;return `<div><div class="t"><span>${esc(catOf(k)[1])}</span><b>${fmt(a)}${p?' / '+fmt(p):''}</b></div>${bar(a,Math.max(a,p,1),p||null)}${p&&a>p?`<small class="mut" style="font-size:13px;color:var(--bad)">${fmt(a-p)} מעל התקציב</small>`:''}</div>`}).join('')}</div>`:'')}
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='txMonth'){curMonth=t.value;renderTxList();update();return}
+ if(t.dataset&&t.dataset.txamt){const x=S.tx.find(v=>v.id===t.dataset.txamt),a=parseAmt(t.value);if(!x||!a)return;x.amt=Math.round(a*100)/100;delete x.need;delete x.note;save();renderTxList();update();return}
  if(t.dataset&&t.dataset.txid){const x=S.tx.find(v=>v.id===t.dataset.txid);if(!x)return;x.cat=t.value;const nn=normName(x.name);if(nn)S.mmap[nn]=t.value;save();update()}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.txdel){const i=S.tx.findIndex(x=>x.id===b.dataset.txdel);if(i<0)return;const [it]=S.tx.splice(i,1);undo={l:'tx',it,i};save();renderTxList();update();toast(`הוסרה: ${it.name||'הוצאה'}`);return}
@@ -517,8 +538,124 @@ function intake(){const h=location.hash||'';if(!h.startsWith('#tx='))return;let 
  if(it){save();curMonth=monthOf(it.date);setTimeout(()=>{toast(`נוספה הוצאה: ${it.name||'בלי שם'} ${fmt2(it.amt)}`);const a=$('#actual');a&&a.scrollIntoView()},300)}}
 $('#txBase').textContent=location.origin+location.pathname+'#tx=';
 addEventListener('hashchange',()=>{if((location.hash||'').startsWith('#tx=')){intake();renderTxList();update()}});
+
+// optional sync: the code stays on the home's devices; everything else is derived from it
+const B32='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const newCode=()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>B32[b&31]).join('');
+const cleanCode=v=>String(v||'').toUpperCase().replace(/[IL]/g,'1').replace(/O/g,'0').replace(/[^0-9A-Z]/g,'');
+const showCode=c=>c.match(/.{4}/g).join('-');
+const digest=async(k,c)=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(`hb1|${k}|${c}`)));
+const hex=u=>[...u].map(b=>b.toString(16).padStart(2,'0')).join('');
+const authOf=async c=>hex(await digest('auth',c)),payOf=async c=>hex(await digest('pay',c)).slice(0,32);
+const aes=async c=>crypto.subtle.importKey('raw',await digest('enc',c),'AES-GCM',false,['encrypt','decrypt']);
+async function seal(c,obj){const iv=crypto.getRandomValues(new Uint8Array(12)),d=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aes(c),new TextEncoder().encode(JSON.stringify(obj))));
+ let s='';for(const u of[iv,d])for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)}
+async function unseal(c,b){const u=Uint8Array.from(atob(b),x=>x.charCodeAt(0));return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12)},await aes(c),u.subarray(12))))}
+async function rpc(fn,body){const r=await fetch(`${SERVER.url}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SERVER.key,'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('server '+r.status);const t=await r.text();return t?JSON.parse(t):null}
+
+// three-way merge: whoever changed a value since the last agreed state wins; if both did, this device wins
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
+const same=(a,b)=>canon(a)===canon(b);
+const pick=(b,l,r)=>same(l,b)?r:l;
+function mergeObj(b,l,r){const o={};for(const k of new Set([...Object.keys(r),...Object.keys(l)])){const v=pick(b[k],l[k],r[k]);if(v!==undefined)o[k]=v}return o}
+function mergeList(b=[],l=[],r=[]){const by=a=>new Map(a.map(x=>[x.id,x])),B=by(b),L=by(l),R=by(r),out=[];
+ for(const id of new Set([...R.keys(),...L.keys()])){const x=B.get(id),y=L.get(id),z=R.get(id);
+  if(y&&z)out.push(mergeObj(x||{},y,z));else{const o=y||z;if(!x||!same(x,o))out.push(o)}}
+ return out}
+function mergeState(b,l,r){const o=mergeObj(b,l,r);for(const k of['members','extra','exp','sav','debt','tx'])o[k]=mergeList(b[k],l[k],r[k]);
+ o.mmap=mergeObj(b.mmap||{},l.mmap||{},r.mmap||{});o.txSeen=[...new Set([...(r.txSeen||[]),...(l.txSeen||[])])].slice(-5000);return fix(o)}
+
+// a payment as the phone sent it: iPhone gives an amount, Android gives the text of the Google Wallet notification
+function readPay(p){const clean=v=>String(v||'').replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g,'').replace(/\u00a0/g,' ').trim();
+ const text=clean(p.amount)||clean(p.body),name=clean(p.merchant),NUM='(\\d[\\d.,]*\\d|\\d)',ILS='(?:₪|ILS|NIS|ש"ח|ש״ח)';
+ if(!clean(p.amount)&&(/declined|נדחתה|נדחה|סורב|preparing your receipt/i.test(text)||!/\d|••|בכרטיס/.test(text)))return null;
+ if(/refund|זיכוי|החזר/i.test(text))return{name,amt:0,note:text.slice(0,80)};
+ const m=text.match(new RegExp(`${ILS}\\s*${NUM}|${NUM}\\s*${ILS}`,'i'));if(m)return{name,amt:parseAmt(m[1]||m[2])};
+ if(clean(p.amount)&&/^-?[\d.,\s]+$/.test(text))return{name,amt:parseAmt(text)};
+ return{name,amt:0,note:text.slice(0,80)}}
+function addPay(p){const id='p-'+p.id;if(S.tx.some(x=>x.id===id))return 0;const r=readPay(p);if(!r)return 0;
+ const at=new Date(p.at),t=at.getTime(),date=`${at.getFullYear()}-${pad2(at.getMonth()+1)}-${pad2(at.getDate())}`;
+ if(S.tx.some(x=>x.src==='phone'&&(x.amt===r.amt||x.sent===r.amt)&&normName(x.name)===normName(r.name)&&Math.abs(x.t-t)<120000))return 0;
+ const it={id,date,name:r.name.slice(0,80),amt:Math.round(r.amt*100)/100,card:String(p.card||'').slice(0,40),cat:guessCat(r.name),src:'phone',t};
+ if(!r.amt){it.need=true;it.sent=0;if(r.note)it.note=r.note}
+ S.tx.push(it);return 1}
+
+const storeSync=()=>{try{SY?localStorage.setItem(SKEY,JSON.stringify(SY)):localStorage.removeItem(SKEY)}catch(e){canStore=false;privNote()}};
+const syncSay=t=>{$('#syncMsg').textContent=t};
+let syncT,syncing=null,lateRender=false;
+function syncSoon(){clearTimeout(syncT);syncT=setTimeout(sync,1500)}
+const typing=()=>{const a=document.activeElement;return a&&/^(INPUT|SELECT)$/.test(a.tagName)&&a.closest('.inputs')};
+function showMerged(){if(typing()){lateRender=true;update()}else{lateRender=false;renderAll()}}
+document.addEventListener('focusout',()=>{if(lateRender)setTimeout(()=>{if(lateRender&&!typing())showMerged()},0)});
+function sync(){if(!SY)return Promise.resolve();if(syncing){syncSoon();return syncing}return syncing=syncOnce().catch(()=>syncSay('אין כרגע קשר לשרת. השינויים שמורים כאן ויסונכרנו בפתיחה הבאה.')).finally(()=>{syncing=null})}
+async function syncOnce(){clearTimeout(syncT);const me=SY,auth=await authOf(me.code);
+ for(let n=0;n<5;n++){const r=await rpc('hb_pull',{p_auth:auth});if(SY!==me)return;
+  if(!r){SY=null;storeSync();privNote();renderSync();syncSay('הסנכרון נמחק ממכשיר אחר. הנתונים נשארו כאן.');return}
+  const remote=await unseal(me.code,r.blob);if(SY!==me)return;
+  const before=canon(S);S=mergeState(me.base||{},S,remote);delete S.sample;
+  let added=0;for(const p of r.inbox)added+=addPay(p);
+  if(canon(S)!==before){store();showMerged()}
+  if(added)toast(added===1?'נוסף תשלום מהטלפון':`נוספו ${added} תשלומים מהטלפון`);
+  const snap=JSON.parse(JSON.stringify(S));let ver=r.ver;
+  if(r.inbox.length||!same(snap,remote)){const w=await rpc('hb_push',{p_auth:auth,p_ver:ver,p_blob:await seal(me.code,snap),p_ack:r.inbox.map(p=>p.id)});if(SY!==me)return;if(!w.ok)continue;ver=w.ver}
+  me.base=snap;me.ver=ver;storeSync();syncSay('מסונכרן. עודכן ב-'+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'.');
+  if(!same(S,snap))syncSoon();return}
+ syncSoon()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+addEventListener('online',()=>sync());
+
+function renderSync(){if(!SERVER.url)return;$('#sync').hidden=false;$('#paynet').hidden=false;
+ $('#syncBody').innerHTML=SY?`<p>המכשיר הזה מחובר. כדי לחבר טלפון נוסף, פותחים בו את האפליקציה ומכניסים את הקוד:</p>
+  <p class="code" id="syncCode" style="margin:10px 0">${showCode(SY.code)}</p>
+  <p class="mut" style="font-size:14px;margin-bottom:12px">מי שיש לו את הקוד רואה את כל התקציב, אז שומרים אותו במקום פרטי. בלי הקוד אי אפשר לשחזר את הנתונים מהשרת.</p>
+  <div class="acts"><button class="btn pri" type="button" data-sync="copy">העתקת הקוד</button><button class="btn" type="button" data-sync="now">סנכרון עכשיו</button><button class="btn" type="button" data-sync="leave">ניתוק המכשיר</button><button class="btn" type="button" data-sync="wipe">מחיקה מהשרת</button></div>`
+ :`<p class="mut" style="margin-bottom:14px">לבחירתכם: אותו תקציב בכמה טלפונים, וקליטת תשלומים ברקע. בלי הרשמה, רק קוד. התקציב מוצפן במכשיר לפני שהוא נשלח, והאפליקציה עובדת גם בלי זה.</p>
+  <div class="acts"><button class="btn pri" type="button" data-sync="create">הפעלת סנכרון</button></div>
+  <label class="f" style="display:block;max-width:24em;margin-top:16px"><span>כבר יש קוד מטלפון אחר?</span><input id="joinCode" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+  <div class="acts" style="margin-top:8px"><button class="btn" type="button" data-sync="join">חיבור לתקציב הקיים</button></div>`;
+ renderPayNet()}
+async function renderPayNet(){const el=$('#paynetBody');
+ if(!SY){el.innerHTML='<p style="font-size:15px;margin-top:8px">כדי שתשלומים יירשמו לבד, גם בלי לפתוח את האפליקציה, <a href="#sync" style="color:inherit">מפעילים קודם סנכרון</a>.</p>';return}
+ const t=await payOf(SY.code),u=`${SERVER.url}/rest/v1/rpc/`,cp=(v,l)=>`<code>${esc(v)}</code> <button class="btn sm" type="button" data-copy="${esc(v)}" aria-label="העתקת ${l}">העתקה</button>`;
+ el.innerHTML=`<h3 style="margin-top:12px">אייפון</h3><ol>
+  <li>באפליקציית קיצורים: אוטומציה, <b>+</b>, <b>ארנק</b> (Wallet). בוחרים כרטיסים ומסמנים <b>הרץ מיד</b> (Run Immediately).</li>
+  <li>מוסיפים את הפעולה <b>קבלת תוכן של כתובת URL</b> (Get Contents of URL), ובה הכתובת: ${cp(u+'hb_pay','הכתובת')}</li>
+  <li>פותחים את פרטי הפעולה. שיטה (Method): <b>POST</b>. בכותרות (Headers) מוסיפים <code>apikey</code> עם הערך: ${cp(SERVER.key,'המפתח')}</li>
+  <li>בגוף הבקשה (Request Body) בוחרים <b>JSON</b> ומוסיפים ארבעה שדות טקסט: <code>t</code> עם הערך ${cp(t,'קוד התשלומים')}, ואז <code>amount</code>, <code>merchant</code> ו-<code>card</code>, שבהם בוחרים מהעסקה את הסכום, הסוחר והכרטיס.</li></ol>
+  <h3>אנדרואיד</h3><ol>
+  <li>מתקינים את MacroDroid, נותנים לה גישה להתראות, ומבטלים עבורה את חיסכון הסוללה.</li>
+  <li>יוצרים מאקרו. טריגר: <b>Notification Received</b>, אפליקציה Google Wallet, כל תוכן.</li>
+  <li>פעולה: <b>HTTP Request</b>, שיטה <b>POST</b>, לכתובת: ${cp(u+'hb_pay_text','הכתובת')}</li>
+  <li>מוסיפים כותרת (Header) בשם <code>apikey</code> עם הערך: ${cp(SERVER.key,'המפתח')}</li>
+  <li>סוג התוכן (Content Type): <code>text/plain</code>. בגוף הבקשה מדביקים את שלוש השורות: <pre>${esc(t)}
+{not_title}
+{notification}</pre><button class="btn sm" type="button" data-copy="${esc(t+'\n{not_title}\n{notification}')}">העתקה</button></li></ol>
+  <p class="mut" style="font-size:14px">קוד התשלומים יכול רק להוסיף הוצאות, לא לקרוא את התקציב. שם העסק והסכום נשמרים בשרת בלי הצפנה עד שאחד הטלפונים פותח את האפליקציה, ואז נמחקים. אם ההתראה לא כוללת סכום, או שהוא במטבע זר, ההוצאה תופיע עם "חסר סכום" כדי להשלים ביד. מפעילים דרך אחת בכל טלפון, אחרת תשלום יירשם פעמיים.</p>`}
+function joinLink(){const h=location.hash||'';if(!h.startsWith('#join=')||!SERVER.url)return;history.replaceState(null,'',location.pathname+location.search);const c=$('#joinCode');if(c){c.value=h.slice(6);$('#sync').scrollIntoView()}}
+const hasData=()=>!S.sample&&(['extra','exp','sav','debt','tx'].some(k=>S[k].length)||S.members.some(m=>num(m.net)));
+let armed=null;
+const sure=(b,t)=>{if(armed===b)return armed=null,true;armed=b;syncSay(t);return false};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.copy!==undefined){try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='הועתק'}catch(err){b.textContent='סמנו והעתיקו ידנית'}return}
+ const a=b.dataset.sync;if(!a)return;
+ if(a==='copy'){try{await navigator.clipboard.writeText(showCode(SY.code));syncSay('הקוד הועתק.')}catch(err){syncSay('לא הצלחתי להעתיק. סמנו את הקוד והעתיקו ידנית.')}return}
+ if(a==='now'){document.activeElement?.blur();b.focus();syncSay('מסנכרן…');sync();return}
+ if(a==='leave'){if(!sure(b,'בלי הקוד לא תוכלו להתחבר שוב. שמרו אותו, ולחצו שוב כדי לנתק.'))return;SY=null;storeSync();privNote();renderSync();syncSay('המכשיר נותק. הנתונים נשארו כאן.');return}
+ if(a==='wipe'&&!sure(b,'זה ימחק את העותק שבשרת ויפסיק את הסנכרון בכל הטלפונים. הנתונים יישארו בכל מכשיר. לחצו שוב כדי למחוק.'))return;
+ b.disabled=true;try{
+ if(a==='wipe'){const code=SY.code;await rpc('hb_delete',{p_auth:await authOf(code)});SY=null;storeSync();privNote();renderSync();syncSay('העותק נמחק מהשרת.')}
+ if(a==='create'){if(!canStore){syncSay('הדפדפן הזה לא מאפשר שמירה, אז אי אפשר להפעיל כאן סנכרון.');return}
+  if(S.sample){S=EMPTY();store();renderAll()}
+  const code=newCode(),snap=JSON.parse(JSON.stringify(S));const r=await rpc('hb_create',{p_auth:await authOf(code),p_pay:await payOf(code),p_blob:await seal(code,snap)});
+  SY={code,ver:r.ver,base:snap};storeSync();privNote();renderSync();syncSay('הסנכרון פועל. שמרו את הקוד.');syncSoon()}
+ if(a==='join'){const code=cleanCode($('#joinCode').value);if(code.length!==24){syncSay('בקוד צריכים להיות 24 תווים.');return}
+  if(!canStore){syncSay('הדפדפן הזה לא מאפשר שמירה, אז אי אפשר להפעיל כאן סנכרון.');return}
+  if(hasData()&&!sure(b,'במכשיר הזה כבר יש נתונים, והם יוחלפו בתקציב המשותף. אפשר לשמור קודם גיבוי למטה. לחצו שוב כדי להמשיך.'))return;
+  const r=await rpc('hb_pull',{p_auth:await authOf(code)});if(!r){syncSay('לא מצאתי תקציב עם הקוד הזה. בדקו שהועתק במלואו.');return}
+  const d=fix(await unseal(code,r.blob));S=d;SY={code,ver:r.ver,base:JSON.parse(JSON.stringify(d))};store();storeSync();privNote();renderAll();renderSync();await sync()}
+ }catch(err){syncSay('לא הצלחתי להגיע לשרת. נסו שוב בעוד רגע.')}finally{b.disabled=false}});
 intake();
-privNote();renderAll();
+privNote();renderAll();renderSync();joinLink();if(SY)sync();
 }
 </script>
 </body>
